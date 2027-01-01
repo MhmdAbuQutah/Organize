@@ -1,0 +1,38 @@
+# Tests every change. When source/build/version.txt has a new version, publishes its installer.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ["source/**", ".github/**"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build the program
+        run: |
+          python -m venv source\.venv
+          powershell -ExecutionPolicy Bypass -File source\build\build.ps1
+      - name: Run the tests
+        working-directory: source/code
+        run: ..\.venv\Scripts\python.exe -m unittest discover -s ..\tests
+      - name: Make the installer
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = Get-Item "C:\Program Files*\Inno Setup *\ISCC.exe" | Select-Object -First 1
+          & $compiler /Qp source\build\organize.iss
+      - name: Install, open, update and uninstall it
+        run: source\build\check-setup.ps1 -Setup setup\organize-setup.exe
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v" + (Get-Content source\build\version.txt).Trim()
+          if (git ls-remote --tags origin $tag) { "$tag is already published."; exit 0 }
+          gh release create $tag setup\organize-setup.exe --target $env:GITHUB_SHA --title "organize $tag" --notes "Download **organize-setup.exe** below and open it. The README explains each step."

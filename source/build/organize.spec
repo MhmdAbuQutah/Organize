@@ -9,7 +9,8 @@ options = argparse.ArgumentParser()
 options.add_argument("--icon", required=True)
 options.add_argument("--onefile", action="store_true")
 options = options.parse_args()
-VERSION = (1, 0, 0, 0)
+with open(os.path.join(SPECPATH, "version.txt")) as f:
+    VERSION = (*map(int, f.read().split(".")), 0)
 
 a = Analysis(
     ["../code/app.py"],

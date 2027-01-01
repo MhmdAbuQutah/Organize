@@ -19,10 +19,11 @@ user32 = ctypes.windll.user32
 
 # Runs app.main() without a console, with this instead of the real ui/.
 STAND_IN = """
-import ctypes, sys, types
+import ctypes, os, sys, types
 sys.path.insert(0, {here!r})
 import app
 app.message = lambda text: note("message " + text)
+app.RUNNING = os.environ.get("ORGANIZE_RUNNING", app.RUNNING)
 def note(text):
     with open({notes!r}, "a", encoding="utf-8") as f:
         f.write(text + "\\n")
@@ -69,14 +70,15 @@ class Case(unittest.TestCase):
         except FileNotFoundError:
             return ""
 
-    def launch(self, body, *args, data=None):
+    def launch(self, body, *args, data=None, env={}):
         """Start app.py as the packaged app starts: no console, so no sys.stdout or stderr."""
         script = os.path.join(self.tmp.name, f"{len(os.listdir(self.tmp.name))}.py")
         with open(script, "w", encoding="utf-8") as f:
             f.write(STAND_IN.format(here=HERE, notes=self.notes, body=textwrap.dedent(body).replace("\n", "\n    ")))
         # The user's own folder is a throwaway too, in case a default is used by mistake.
         process = subprocess.Popen([PYTHONW, script, "--data", data or self.data, "--folder", self.tmp.name, *args],
-                                   env={**os.environ, "USERPROFILE": self.tmp.name})
+                                   env={**os.environ, "USERPROFILE": self.tmp.name,
+                                        "QT_QPA_PLATFORM": "windows", **env})  # test_ui.py turns real windows off
         self.addCleanup(process.wait, 5)
         self.addCleanup(process.kill)
         return process
@@ -180,6 +182,22 @@ class Launch(Case):
         self.wait("show")
         self.assertEqual((first.wait(8), second.wait(8)), (0, 0))
         self.assertEqual(self.read(self.notes).count("ready"), 1)
+
+    def test_installer_can_tell_that_it_is_running(self):
+        def running():
+            SYNCHRONIZE = 0x100000
+            handle = app.kernel32.OpenMutexW(SYNCHRONIZE, False, name)
+            app.kernel32.CloseHandle(handle)
+            return bool(handle)
+        name = app.RUNNING + ".test"  # the usual one may be held by the user's own organize
+        first = self.launch(WINDOW, env={"ORGANIZE_RUNNING": name})
+        self.wait("ready")
+        self.assertTrue(running())
+        first.kill()
+        until = time.monotonic() + 5  # pythonw.exe of a venv starts a second process, which ends a moment later
+        while running() and time.monotonic() < until:
+            time.sleep(0.03)
+        self.assertFalse(running())
 
     def test_other_data_file_runs_beside_it(self):
         self.launch(WINDOW)

@@ -17,6 +17,7 @@ from ctypes import wintypes
 import core
 
 APP_ID = "organize.app"
+RUNNING = "organize.app.running"  # the installer looks for this name, see organize.iss
 WINDOW_TITLE = "organize"
 WAIT_FOR_WINDOW = 20  # seconds; the first launch may still be starting
 ALREADY_EXISTS = 183
@@ -24,6 +25,8 @@ ALREADY_EXISTS = 183
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.CreateMutexW.restype = wintypes.HANDLE
 kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+kernel32.OpenMutexW.restype = wintypes.HANDLE
+kernel32.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
@@ -178,6 +181,7 @@ def main(argv):
             return 1
         time.sleep(0.1)
 
+    kernel32.CreateMutexW(None, False, RUNNING)  # Windows closes it when the program ends.
     log = ErrorLog(os.path.join(os.path.dirname(data), "organize.log"))
     install_hooks(log)
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
