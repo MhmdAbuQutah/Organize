@@ -61,8 +61,9 @@ class File:
     site: str | None = None
 
 
-def plan(name, places, now=None):
-    """Stacks for the loose files of places[name]. places: {"Downloads": path, ...}"""
+def plan(name, places, now=None, apart=()):
+    """Stacks for the loose files of places[name]. places: {"Downloads": path, ...}
+    apart: paths of files that only happened to arrive together, as the user says."""
     now = now or time.time()
     folder = os.path.abspath(places[name])
     result = Plan(folder, protected=engine.is_protected(folder))
@@ -75,7 +76,7 @@ def plan(name, places, now=None):
         used = {f.path for stack in stacks for f in stack[5]} | {path for path, _ in result.staying}
         return [f for f in files if f.path not in used]
 
-    for title, folder_name, reuse, members in arrived_together(files, every, result):
+    for title, folder_name, reuse, members in arrived_together(files, every, result, apart):
         stacks.append((title, "together", name, folder_name, reuse, members))  # stays in the folder itself
     missing = missing_places(places)
     result.staying += [(f.path, missing[f.place]) for f in rest() if f.place in missing]
@@ -179,7 +180,7 @@ PROGRAM = "It arrived with files that may belong to a program."
 # Which files go together
 
 
-def arrived_together(files, every, result):
+def arrived_together(files, every, result, apart):
     """Downloads that followed each other closely. Files without an internet mark do not count:
     copying from a phone or another computer gives them all the same time."""
     movable, held = {f.path for f in files}, {path for path, why in result.staying if why == PROGRAM}
@@ -200,7 +201,9 @@ def arrived_together(files, every, result):
         members = [f for f in group["files"] if f.path in movable]
         if any(f.path in held for f in group["files"]):
             result.staying += [(f.path, PROGRAM) for f in members]
-        elif len(members) >= GROUP:
+            continue
+        members = [f for f in members if f.path not in apart]
+        if len(members) >= GROUP:
             day = time.localtime(members[0].born)
             shared = {key for key, _ in map(name_key, (f.name for f in members))}
             if len(shared) == 1 and None not in shared:

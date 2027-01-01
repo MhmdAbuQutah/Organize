@@ -192,6 +192,26 @@ class Together(Stacks):
         with mock.patch.dict(os.environ, {"OneDrive": self.places["Pictures"]}):
             self.assertFalse(self.plan().uploads)
 
+    def test_files_the_user_wants_apart_are_sorted_like_all_others(self):
+        for i, name in enumerate(("Math 1.pdf", "a.jpg", "b.zip")):
+            self.add(name, born=NOW - DAY + i, zone=3)
+        for i, name in enumerate(("x.jpg", "y.pdf", "z.mp4")):
+            self.add(name, born=NOW - DAY * 2 + i, zone=3)
+        self.add("Math 2.pdf")
+        self.add("Math 3.pdf")
+        apart = {self.path("Downloads", n) for n in ("Math 1.pdf", "a.jpg", "b.zip")}
+        where = self.where(organizing.plan("Downloads", self.places, now=NOW, apart=apart))
+        self.assertEqual(where, {
+            **dict.fromkeys(("Math 1.pdf", "Math 2.pdf", "Math 3.pdf"), "Documents\\From Downloads\\Math"),
+            "a.jpg": "Pictures\\From Downloads", "b.zip": "Downloads\\Archives",
+            **dict.fromkeys(("x.jpg", "y.pdf", "z.mp4"), "Downloads\\Arrived 2026-12-30")})
+
+    def test_wanting_files_apart_does_not_take_them_away_from_a_program(self):
+        for i, name in enumerate(("page.html", "a.png", "b.png", "c.png")):
+            self.add(name, born=NOW - DAY + i * 8, zone=3)
+        apart = {self.path("Downloads", n) for n in ("a.png", "b.png", "c.png")}
+        self.assertEqual(organizing.plan("Downloads", self.places, now=NOW, apart=apart).stacks, [])
+
     def test_two_files_are_not_enough(self):
         for i, name in enumerate(("a.jpg", "b.pdf")):
             self.add(name, born=NOW - DAY + i, zone=3)

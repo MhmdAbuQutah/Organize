@@ -40,7 +40,8 @@ Nothing moves until you press **Organize**.
 - Pictures go to `Pictures\From Downloads`, videos to `Videos\From Downloads`, and PDFs, Word, Excel
   and PowerPoint files to `Documents\From Downloads`. Archives go into an `Archives` folder right there.
 - Files that were downloaded together stay together in one folder right there, such as
-  `Downloads\Arrived 2026-12-31`, whatever their types.
+  `Downloads\Arrived 2026-12-31`, whatever their types. If they have nothing to do with each other,
+  press **Separate** on that stack, and they are sorted like all the others.
 - Folders, programs and everything else stay where they are.
 - **Put everything back** returns the files to where they were, even days later.
 

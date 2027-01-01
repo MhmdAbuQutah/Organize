@@ -890,6 +890,46 @@ class Organizing(Base):
         self.assertEqual(self.inside("Downloads"), first + second)
         self.assertFalse(os.path.exists(os.path.join(self.place["Downloads"], "Math")))
 
+    def test_stack_that_arrived_together_can_be_taken_apart_and_put_together_again(self):
+        self.add("a.jpg", "b.pdf", "c.zip")
+        for name in ("a.jpg", "b.pdf", "c.zip"):
+            mark_from_internet(os.path.join(self.place["Downloads"], name))
+        self.now += 3600
+        page = self.page()
+        self.assertEqual([c.stack.why for c in page.cards], ["together"])
+        self.assertFalse(page.rejoin.isVisible())
+        self.click(page.cards[0].separate)
+        self.assertEqual([c.stack.title for c in page.cards], ["Pictures", "PDFs and Office files", "Archives"])
+        self.assertTrue(all(c.separate is None for c in page.cards))
+        self.assertEqual(self.inside("Downloads"), ["a.jpg", "b.pdf", "c.zip"], "nothing has moved yet")
+        self.click(page.rejoin)
+        self.assertEqual([c.stack.why for c in page.cards], ["together"])
+        self.assertFalse(page.rejoin.isVisible())
+        self.click(page.cards[0].separate)
+        self.add("new.mp4")
+        self.window.refresh()
+        self.settle()
+        self.assertEqual(len(page.cards), 4, "a new file does not bring the stack back")
+        self.click(page.go)
+        self.assertEqual(self.inside("Downloads"), ["Archives\\c.zip"])
+        self.assertEqual(self.inside("Pictures"), ["From Downloads\\a.jpg"])
+        self.assertFalse(page.rejoin.isVisible())
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), ["a.jpg", "b.pdf", "c.zip", "new.mp4"])
+        self.assertEqual(len(page.cards), 4, "still apart after putting everything back")
+
+    def test_taking_apart_in_one_folder_says_nothing_in_another(self):
+        for where in ("Downloads", "Desktop"):
+            self.add("a.jpg", "b.pdf", "c.zip", where=where)
+            for name in ("a.jpg", "b.pdf", "c.zip"):
+                mark_from_internet(os.path.join(self.place[where], name))
+            self.now += 3600
+        page = self.page()
+        self.click(page.cards[0].separate)
+        self.click(page.chips["Desktop"])
+        self.assertEqual([c.stack.why for c in page.cards], ["together"])
+        self.assertFalse(page.rejoin.isVisible())
+
     def test_temporary_file_keeps_its_countdown_both_ways(self):
         self.add("a.jpg")
         page = self.page()

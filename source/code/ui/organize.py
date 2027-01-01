@@ -52,6 +52,7 @@ class Pile(QWidget):
 
 class Card(QFrame):
     """One stack: what is in it and where it goes."""
+    taken_apart = Signal(list)  # paths
 
     def __init__(self, stack):
         super().__init__()
@@ -79,7 +80,16 @@ class Card(QFrame):
         outer.addWidget(self.names)
         self.more = button("", "link", self.toggle)
         self.more.setVisible(len(stack.moves) > SHOWN)
-        outer.addWidget(self.more, 0, Qt.AlignmentFlag.AlignLeft)
+        row = QHBoxLayout()
+        row.addWidget(self.more)
+        row.addStretch()
+        self.separate = None
+        if stack.why == "together":
+            self.separate = button("Separate", None, lambda: self.taken_apart.emit([m.src for m in stack.moves]))
+            self.separate.setToolTip("These files have nothing to do with each other.\n"
+                                     "Sort them by name and type like all others.")
+            row.addWidget(self.separate)
+        outer.addLayout(row)
         outer.addStretch()
         self.show_names()
 
@@ -110,6 +120,7 @@ class OrganizePage(QWidget):
         self.name = next((name for name in FOLDERS if name in places), None)
         self.plan, self.step, self.token = None, None, 0
         self.cards, self.columns, self.working = [], 0, False
+        self.apart = set()  # files the user does not want kept together, until the program is closed
         self.again = QTimer(self, singleShot=True)
         self.again.timeout.connect(lambda: self.isVisible() and self.look())
         outer = QVBoxLayout(self)
@@ -148,6 +159,8 @@ class OrganizePage(QWidget):
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setContentsMargins(0, 50, 0, 50)
         self.content.addWidget(self.empty)
+        self.rejoin = button("", "link", self.join_again)
+        self.content.addWidget(self.rejoin, 0, Qt.AlignmentFlag.AlignLeft)
         self.grid = QGridLayout()
         self.grid.setSpacing(12)
         self.content.addLayout(self.grid)
@@ -209,11 +222,19 @@ class OrganizePage(QWidget):
         for each in (*self.chips.values(), *self.last.findChildren(QWidget)):
             each.setEnabled(not working)
 
+    def take_apart(self, paths):
+        self.apart.update(paths)
+        self.look()
+
+    def join_again(self):
+        self.apart -= {move.src for card in self.cards for move in card.stack.moves}
+        self.look()
+
     def look(self):
         if self.working or not self.folder:
             return
         self.token += 1
-        token, name, places = self.token, self.name, dict(self.places)
+        token, name, places, apart = self.token, self.name, dict(self.places), set(self.apart)
 
         def ready(plan):
             if token != self.token or self.working:
@@ -230,7 +251,7 @@ class OrganizePage(QWidget):
                 self.clear()
                 self.empty.setText("This folder cannot be read. It may be gone, or its drive is not connected.")
 
-        self.jobs.run("plan", lambda: organizing.plan(name, places), ready, broke)
+        self.jobs.run("plan", lambda: organizing.plan(name, places, apart=apart), ready, broke)
 
     # showing
 
@@ -241,7 +262,12 @@ class OrganizePage(QWidget):
             card.hide()
             card.deleteLater()
         self.cards = [Card(stack) for stack in plan.stacks] if plan else []
+        for card in self.cards:
+            card.taken_apart.connect(self.take_apart)
         self.arrange()
+        separated = sum(move.src in self.apart for card in self.cards for move in card.stack.moves)
+        self.rejoin.setText(f"Keep {count(separated, 'separated file')} together again")
+        self.rejoin.setVisible(bool(separated))
         staying = plan.staying if plan else []
         number = len(staying)
         self.stays.setText(f"{count(number, 'file')} {'stays' if number == 1 else 'stay'} here")
