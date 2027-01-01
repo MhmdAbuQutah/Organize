@@ -192,6 +192,14 @@ class Together(Stacks):
         with mock.patch.dict(os.environ, {"OneDrive": self.places["Pictures"]}):
             self.assertFalse(self.plan().uploads)
 
+    def test_up_to_three_minutes_from_one_download_to_the_next(self):
+        for i, name in enumerate(("a.jpg", "b.pdf", "c.zip")):
+            self.add(name, born=NOW - DAY + i * 179, zone=3)
+        for i, name in enumerate(("d.jpg", "e.pdf", "f.zip")):
+            self.add(name, born=NOW - DAY * 3 + i * 182, zone=3)
+        self.assertEqual([(s.why, len(s.moves)) for s in self.plan().stacks],
+                         [("together", 3), ("type", 1), ("type", 1), ("type", 1)])
+
     def test_files_the_user_wants_apart_are_sorted_like_all_others(self):
         for i, name in enumerate(("Math 1.pdf", "a.jpg", "b.zip")):
             self.add(name, born=NOW - DAY + i, zone=3)

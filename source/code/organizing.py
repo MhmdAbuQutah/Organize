@@ -14,7 +14,7 @@ from core import HIDDEN, IGNORED_NAMES, ONLINE_ONLY, PARTIAL, extended, internet
 from engine import KINDS, Move
 
 GROUP = 3  # fewer files do not make a stack of their own
-TOGETHER = 60  # seconds from one download to the next
+TOGETHER = 3 * 60  # seconds from one download to the next
 UNPACKED = 10  # seconds around a program file in which other files may belong to it
 CHANGING = 30  # seconds after which a file counts as finished
 
