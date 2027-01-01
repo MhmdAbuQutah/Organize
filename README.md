@@ -1,18 +1,18 @@
-# organize
+# Organize
 
 A file explorer for Windows that stops your downloads from piling up.
 
-When you download something, organize asks: **temporary or keep?** Temporary files get a
+When you download something, Organize asks: **temporary or keep?** Temporary files get a
 countdown, and when the time is up it asks whether to delete them. Nothing is ever deleted
 without your approval.
 
-![organize showing the Downloads folder, with the days left on temporary files](docs/explorer.png)
+<img src="docs/explorer.png" alt="Organize showing the Downloads folder, with the days left on temporary files" width="840">
 
 ## Install
 
-1. Download **[organize-setup.exe](https://github.com/MhmdAbuQutah/organize/releases/latest/download/organize-setup.exe)**.
+1. Download **[Organize-Setup.exe](https://github.com/MhmdAbuQutah/organize/releases/latest/download/Organize-Setup.exe)**.
 2. Open it and follow the steps. You don't need administrator rights or any other software.
-3. Open **organize** from the Start menu.
+3. Open **Organize** from the Start menu.
 
 Windows may say "Windows protected your PC", because the installer is not signed with a paid
 certificate. Choose **More info**, then **Run anyway**.
@@ -23,15 +23,15 @@ Works on Windows 10 (version 1809 or newer) and Windows 11, 64-bit.
 
 ### Decide once, when a file arrives
 
-![The question about three new downloads](docs/question.png)
+<img src="docs/question.png" alt="The question about three new downloads" width="450">
 
-About 20 seconds after a download finishes, organize asks about it. Files that arrive together
+About 20 seconds after a download finishes, Organize asks about it. Files that arrive together
 get one question. Choose **Temporary** and a number of days, or **Keep**. If you don't
 answer, it asks once more two days later, then keeps the file.
 
 ### Sort a messy folder
 
-![The preview before sorting a folder](docs/sort.png)
+<img src="docs/sort.png" alt="The preview before sorting a folder" width="540">
 
 Open a folder and choose **Sort this folder**, by type or by month. You see where every file
 will go before anything moves, and you can undo it afterwards.
@@ -54,18 +54,18 @@ Copy, move, rename, drag and delete as usual. Right-click a file and choose
 - **Deleted files go to the Recycle Bin.** Restore them from there; Undo does not bring them back.
 - **Games and programs are left alone** in folders with usual names, such as `Program Files`,
   `Games` or `SteamLibrary`. A game in any other folder is not recognised, so don't sort that folder.
-- **Your files stay private.** organize does not use the internet. Your answers are saved only on
+- **Your files stay private.** Organize does not use the internet. Your answers are saved only on
   your computer, in the `.organize` folder in your user folder.
 
 ## Update or remove
 
-- **Update:** quit organize, then download and open the newest installer. Your answers are kept.
-- **Remove:** quit organize, then uninstall it in **Windows Settings > Apps**. Your files stay
+- **Update:** quit Organize, then download and open the newest installer. Your answers are kept.
+- **Remove:** quit Organize, then uninstall it in **Windows Settings > Apps**. Your files stay
   where they are. You can also delete the `.organize` folder.
 
 ## For developers
 
-Python 3.12 and PySide6. To build the program into `App\organize.exe`:
+Python 3.12 and PySide6. To build the program into `App\Organize.exe`:
 
     powershell -ExecutionPolicy Bypass -File source\build\build.ps1
 
