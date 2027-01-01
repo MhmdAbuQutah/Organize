@@ -29,12 +29,28 @@ About 20 seconds after a download finishes, Organize asks about it. Files that a
 get one question. Choose **Temporary** and a number of days, or **Keep**. If you don't
 answer, it asks once more two days later, then keeps the file.
 
-### Sort a messy folder
+### Organize a messy folder
+
+<img src="docs/organize.png" alt="The Downloads folder shown as stacks, each with the place it goes to" width="840">
+
+Choose **Organize a folder**, then Downloads, Desktop or Documents. Its loose files appear as
+stacks: files that were downloaded together, files with similar names, and the rest by type.
+Nothing moves until you press **Organize**.
+
+- Pictures go to `Pictures\From Downloads`, videos to `Videos\From Downloads`, and PDFs, Word, Excel
+  and PowerPoint files to `Documents\From Downloads`. Archives go into an `Archives` folder right there.
+- Files that were downloaded together stay together in one folder right there, such as
+  `Downloads\Arrived 2026-12-31`, whatever their types.
+- Folders, programs and everything else stay where they are.
+- **Put everything back** returns the files to where they were, even days later.
+
+### Sort any other folder
 
 <img src="docs/sort.png" alt="The preview before sorting a folder" width="540">
 
 Open a folder and choose **Sort this folder**, by type or by month. You see where every file
-will go before anything moves, and you can undo it afterwards.
+will go before anything moves, and you can undo it afterwards. In Downloads, Desktop and Documents,
+right-click an empty spot to find it.
 
 ### Clear out duplicates
 

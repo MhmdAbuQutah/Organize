@@ -51,6 +51,7 @@ class Move:
 class Result:
     done: list[Move] = field(default_factory=list)
     failed: list[tuple[str, str]] = field(default_factory=list)  # (path, plain-English reason)
+    renamed: list[str] = field(default_factory=list)  # put back, but under another name than before
 
 
 def real(path):
@@ -158,6 +159,10 @@ def plan_sort(folder, by):
 
 class Refused(Exception):
     """The reason, in plain English, for leaving an item alone."""
+
+
+class Gone(Refused):
+    """The file to put back is not there any more, so there is no point in trying again."""
 
 
 REASONS = {
@@ -295,6 +300,28 @@ def windows(success, path):
     if not success:
         code = ctypes.get_last_error()
         raise OSError(0, ctypes.FormatError(code).strip(), path, code)
+
+
+def in_use(path):
+    """Why the file could not be moved right now, or None. Changes nothing."""
+    handle = kernel32.CreateFileW(extended(path), DELETE, 0x7, None, OPEN_EXISTING, 0, None)
+    try:
+        windows(handle != NO_HANDLE, path)
+    except OSError as error:
+        return reason(error)
+    kernel32.CloseHandle(handle)
+    return None
+
+
+def born(path):
+    try:
+        return os.stat(path).st_birthtime_ns
+    except OSError:
+        return None
+
+
+def drive_is_there(path):
+    return os.path.exists(os.path.splitdrive(path)[0] + os.sep)
 
 
 def file_time(nanoseconds):
@@ -436,8 +463,10 @@ class Step:
     """One operation that can be undone."""
     label: str
     counted: bool
-    moved: dict = field(default_factory=dict)  # number: {"src", "dst", "sig", "id"}
+    moved: dict = field(default_factory=dict)  # number: {"src", "dst", "sig", "id", "born"}
     made: list = field(default_factory=list)  # folders created for it
+    organized: str | None = None  # the folder that was organized, if this is not an ordinary move
+    when: float = 0
 
     def title(self):
         if not self.counted:
@@ -467,17 +496,23 @@ class Operations:
             try:
                 item = json.loads(line)
                 if "label" in item:
-                    self.steps[item["op"]] = Step(str(item["label"]), bool(item["counted"]))
+                    self.steps[item["op"]] = Step(str(item["label"]), bool(item["counted"]),
+                                                  organized=item.get("organized"), when=float(item.get("when", 0)))
                 elif "undone" in item:
                     self.steps[item["op"]].moved.pop(item["undone"], None)
                 elif "made" in item:
                     self.steps[item["op"]].made.append(str(item["made"]))
                 else:
-                    moved = {"src": str(item["src"]), "dst": str(item["dst"]), "sig": item["sig"], "id": item["id"]}
+                    moved = {"src": str(item["src"]), "dst": str(item["dst"]), "sig": item["sig"], "id": item["id"],
+                             "born": item.get("born")}
                     self.steps[item["op"]].moved[item["n"]] = moved
             except (ValueError, KeyError, TypeError):
                 continue  # Cut off when the program was stopped.
-        self.steps = dict([(op, s) for op, s in self.steps.items() if s.moved][-self.REMEMBERED:])
+        steps = [(op, s) for op, s in self.steps.items() if s.moved]
+        # Ordinary work must not push out the way back to a folder as it was before organizing.
+        recent = {op for organized in (True, False)
+                  for op, s in [item for item in steps if bool(item[1].organized) == organized][-self.REMEMBERED:]}
+        self.steps = {op: s for op, s in steps if op in recent}
         kept = [line for op, step in self.steps.items() for line in self.as_lines(op, step)]
         if kept != lines:
             try:
@@ -488,8 +523,13 @@ class Operations:
                 pass
 
     @staticmethod
-    def as_lines(op, step):
-        yield json.dumps({"op": op, "label": step.label, "counted": step.counted})
+    def first_line(op, step):
+        extra = {"organized": step.organized, "when": step.when} if step.organized else {}
+        return {"op": op, "label": step.label, "counted": step.counted, **extra}
+
+    @classmethod
+    def as_lines(cls, op, step):
+        yield json.dumps(cls.first_line(op, step))
         for folder in step.made:
             yield json.dumps({"op": op, "made": folder})
         for number, moved in step.moved.items():
@@ -506,33 +546,41 @@ class Operations:
         if wrong:
             raise Refused(wrong)
         src, dst = os.path.abspath(src), os.path.abspath(dst)
-        if inside(self.journal, real(src)):
+        place, target = real(src), real(dst)  # Asking Windows is the slowest part of a move.
+        if inside(self.journal, place):
             raise Refused("Organize itself keeps its data in it.")
-        if real(src) == real(dst):
+        if place == target:
             raise Refused("It is already there under that name.")
         if is_protected(dst):
             raise Refused("Nothing is moved into program, game or system folders.")
-        self.not_into_itself(src, dst)
+        self.not_into_itself(place, target)
         return src, dst
 
     @staticmethod
-    def not_into_itself(src, dst):
-        if inside(real(dst), real(src)) and os.path.normcase(real(dst)) != os.path.normcase(real(src)):
+    def not_into_itself(place, target):
+        """Both as real() gives them."""
+        if inside(target, place) and os.path.normcase(target) != os.path.normcase(place):
             raise Refused("A folder cannot be put into itself.")
 
     def move(self, moves, label, counted=True):
         with self.lock:
             return self.run(list(moves), label, counted)
 
-    def run(self, moves, label, counted=True):
-        result, op, step = Result(), uuid.uuid4().hex[:12], Step(label, counted)
+    def organize(self, moves, folder):
+        """Like move, but put_back() can undo it as a whole at any later time."""
+        with self.lock:
+            return self.run(list(moves), f"Organize {os.path.basename(folder) or folder}", True, os.path.abspath(folder))
+
+    def run(self, moves, label, counted=True, organized=None):
+        result, op = Result(), uuid.uuid4().hex[:12]
+        step = Step(label, counted, organized=organized, when=time.time())
         for number, move in enumerate(moves):
             made = []
             try:
                 src, dst = self.checked(move.src, move.dst)
                 if not step.moved and not step.made:
                     try:
-                        self.write({"op": op, "label": label, "counted": counted})
+                        self.write(self.first_line(op, step))
                     except OSError:
                         raise Refused("It could not be recorded for undo, so it was not moved.") from None
                 made = make_folders(os.path.dirname(dst))
@@ -546,7 +594,8 @@ class Operations:
                 result.failed.append((move.src, "It was copied completely, but part of the original could not be "
                                                 "removed and is still in the old place."))
             where = extended(final)
-            entry = {"src": src, "dst": final, "sig": core.signature(where), "id": core.file_id(where)}
+            entry = {"src": src, "dst": final, "sig": core.signature(where), "id": core.file_id(where),
+                     "born": born(where)}
             step.moved[number] = entry
             step.made += made
             self.steps[op] = step
@@ -584,7 +633,7 @@ class Operations:
                     dst = os.path.join(folder, os.path.basename(src))
                     if name_problem(os.path.basename(dst)):  # A whole drive has no name to copy it under.
                         raise Refused(name_problem(os.path.basename(dst)))
-                    self.not_into_itself(src, dst)
+                    self.not_into_itself(real(src), real(dst))
                     result.done.append(Move(path, copy_item(src, dst)[0]))
                 except (OSError, Refused) as error:
                     result.failed.append((path, reason(error)))
@@ -651,33 +700,71 @@ class Operations:
         steps = list(self.steps.values())
         return steps[-1].title() if steps else None
 
-    def undo(self):
+    def last_organized(self, folder):
+        """(number, step) of the last time this folder was organized and not put back, or (None, None)"""
+        folder = os.path.normcase(os.path.abspath(folder))
+        return next(((op, step) for op, step in reversed(list(self.steps.items()))
+                     if step.organized and os.path.normcase(step.organized) == folder), (None, None))
+
+    def organized(self, folder):
+        return self.last_organized(folder)[1]
+
+    def put_back(self, folder):
+        """Undo the last time this folder was organized, also when other things were done since."""
+        with self.lock:
+            op, _ = self.last_organized(folder)
+            return self.undo(op) if op else Result()
+
+    @staticmethod
+    def check_same(moved):
+        """Raises Refused unless this is the file that was organized. It may have been edited since."""
+        where = extended(moved["dst"])
+        if not os.path.lexists(where):
+            if not drive_is_there(moved["dst"]):
+                raise Refused("The drive is not connected.")
+            raise Gone("It was moved, renamed or deleted since, so there is nothing to put back.")
+        # Programs such as Word save a new file in place of the old one, and give it the old creation date.
+        if moved["id"] != core.file_id(where) and (not moved["born"] or moved["born"] != born(where)):
+            raise Gone("A different file has this name now, so it stays.")
+
+    @staticmethod
+    def check_unchanged(moved):
+        src, dst = moved["src"], moved["dst"]
+        where = extended(dst)
+        if moved["sig"] != core.signature(where) or moved["id"] != core.file_id(where):
+            raise Refused("It has changed since, so it stays where it is.")
+        if os.path.lexists(extended(src)) and os.path.normcase(src) != os.path.normcase(dst):
+            raise Refused("There is another file in its old place.")
+
+    def undo(self, op=None):
         """Move everything of the last operation back. Files that are in use can be tried again."""
         with self.lock:
             result = Result()
             if not self.steps:
                 return result
-            op, step = list(self.steps.items())[-1]
+            op = op or list(self.steps)[-1]
+            step = self.steps[op]
             for number, moved in reversed(list(step.moved.items())):
                 src, dst = moved["src"], moved["dst"]
                 again = False
                 made = []
                 try:
+                    if step.organized:
+                        self.check_same(moved)
                     self.checked(dst, src)
-                    where = extended(dst)
-                    if moved["sig"] != core.signature(where) or moved["id"] != core.file_id(where):
-                        raise Refused("It has changed since, so it stays where it is.")
-                    if os.path.lexists(extended(src)) and os.path.normcase(src) != os.path.normcase(dst):
-                        raise Refused("There is another file in its old place.")
+                    if not step.organized:
+                        self.check_unchanged(moved)
                     made = make_folders(os.path.dirname(src))
-                    final, complete = move_item(dst, src, exact=True)
+                    final, complete = move_item(dst, src, exact=not step.organized)
                     result.done.append(Move(dst, final))
+                    if os.path.basename(final) != os.path.basename(src):
+                        result.renamed.append(final)
                     if not complete:
                         result.failed.append((dst, "It was copied back completely, but part of it is still here too."))
                 except (OSError, Refused) as error:
                     remove_empty(made)
                     result.failed.append((dst, reason(error)))
-                    again = getattr(error, "winerror", None) in IN_USE
+                    again = not isinstance(error, Gone) if step.organized else getattr(error, "winerror", None) in IN_USE
                 if not again:
                     del step.moved[number]
                     try:

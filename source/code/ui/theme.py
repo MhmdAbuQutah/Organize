@@ -19,6 +19,7 @@ GLYPHS = {
     "show": 0xEC50, "keep": 0xE73E, "close": 0xE711, "chevron": 0xE76C, "more": 0xE712,
     "desktop": 0xE7F4, "downloads": 0xE896, "documents": 0xE8A5, "pictures": 0xE91B,
     "videos": 0xE714, "music": 0xE8D6, "drive": 0xEDA2, "folder": 0xE8B7, "add": 0xE710,
+    "stacks": 0xE81E,
 }
 
 
@@ -161,6 +162,7 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QSplitter::handle {{ background: transparent; }}
 #notice {{ background: #e8f2fb; border: 1px solid #c0dbf2; border-radius: 6px; }}
 #notice[bad="true"] {{ background: #fdf0ee; border-color: #f0c4be; }}
+#stacks, #stacks > QWidget > QWidget {{ background: {CARD}; }}
 #row {{ background: {CARD}; border: 1px solid {LINE}; border-radius: 6px; }}
 QProgressBar {{ background: #dcdcdc; border: 0; border-radius: 2px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 2px; }}

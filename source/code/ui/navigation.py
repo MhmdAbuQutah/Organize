@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLineEdit
 from . import shell, theme
 from .views import can_drop, drop_action, paths_in
 
-TEMPORARY, DUPLICATES, SETTINGS = "view:temporary", "view:duplicates", "view:settings"
+TEMPORARY, DUPLICATES, SETTINGS, ORGANIZE = "view:temporary", "view:duplicates", "view:settings", "view:organize"
 TARGET, BADGE, GLYPH = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1, Qt.ItemDataRole.UserRole + 2
 
 
@@ -103,7 +103,7 @@ class Sidebar(QListWidget):
 
     def reload(self):
         """Lists the places again if a drive or folder came or went."""
-        content = [("Organize", None, None), ("Temporary files", "clock", TEMPORARY),
+        content = [("Organize", None, None), ("Organize a folder", "stacks", ORGANIZE), ("Temporary files", "clock", TEMPORARY),
                    ("Duplicates", "duplicates", DUPLICATES), ("Folders", None, None), *known_folders(),
                    ("Drives", None, None)]
         content += [(label, "drive", path) for path, label in shell.drives()]
@@ -127,7 +127,7 @@ class Sidebar(QListWidget):
 
     def set_badge(self, badge):
         self.badge = badge
-        self.item(1).setData(BADGE, badge)
+        next(self.item(row) for row in range(self.count()) if self.item(row).data(TARGET) == TEMPORARY).setData(BADGE, badge)
 
     def mark(self, place):
         """Shows which entry the open folder belongs to."""

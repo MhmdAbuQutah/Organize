@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
 from core import DAY
 from . import shell, theme
 from .model import FOLDER_COLUMNS, PATH, TEMPORARY_COLUMNS, FileModel, count, file_size, list_files, list_folder
-from .navigation import DUPLICATES, SETTINGS, TEMPORARY, PathBar, Sidebar, known_folders
+from .navigation import DUPLICATES, ORGANIZE, SETTINGS, TEMPORARY, PathBar, Sidebar, known_folders
+from .organize import FOLDERS, OrganizePage
 from .pages import Confirm, DuplicatesPage, SettingsPage, SortDialog
 from .questions import Question, Watcher, button, label
 from .views import DetailsView, IconsView, paths_in
@@ -22,7 +23,7 @@ from .views import DetailsView, IconsView, paths_in
 DROP_EFFECT = 'application/x-qt-windows-mime;value="Preferred DropEffect"'
 COPY_EFFECT, MOVE_EFFECT = 5, 2  # what File Explorer writes and reads
 SHOW_MESSAGE = ctypes.windll.user32.RegisterWindowMessageW("organize.show")
-TITLES = {TEMPORARY: "Temporary files", DUPLICATES: "Duplicates", SETTINGS: "Settings"}
+TITLES = {TEMPORARY: "Temporary files", DUPLICATES: "Duplicates", SETTINGS: "Settings", ORGANIZE: "Organize a folder"}
 
 
 class Notice(QFrame):
@@ -155,9 +156,15 @@ class Window(QMainWindow):
                                                      if n in known])
         self.duplicates.delete.connect(self.delete_duplicates)
         self.duplicates.show_file.connect(self.reveal)
+        self.organize_page = OrganizePage(self.jobs, self.operations, known)
+        self.organize_page.organize.connect(self.organize_files)
+        self.organize_page.put_back.connect(self.put_back)
+        self.organize_page.open_folder.connect(self.go)
+        self.organize_page.chosen.connect(self.watch_organized)
         self.settings_page = SettingsPage(self.settings, self.startup, self.folders)
         self.pages.addWidget(self.duplicates)
         self.pages.addWidget(self.settings_page)
+        self.pages.addWidget(self.organize_page)
         inner.addWidget(self.pages, 1)
 
         self.empty = QWidget(self.pages)
@@ -225,6 +232,7 @@ class Window(QMainWindow):
         add("show", "Show in File Explorer", "show", (), self.show_outside)
         add("mark", "Mark as temporary…", "clock", ["Ctrl+T"])
         add("keep", "Keep", "keep")
+        add("organize", "Organize this folder", "stacks")
         add("sort", "Sort this folder…", "sort")
         add("select_all", "Select all", None, ["Ctrl+A"])
         add("details_view", "List", "details", ["Ctrl+Shift+6"], lambda: self.set_view("details"))
@@ -270,7 +278,7 @@ class Window(QMainWindow):
         self.tools = {}
         for name, text in (("new_folder", True), (None, 0), ("cut", False), ("copy", False), ("paste", False),
                            ("start_rename", False), ("delete", False), (None, 0), ("mark", True), ("keep", True),
-                           ("sort", True), ("show", True)):
+                           ("organize", True), ("sort", True), ("show", True)):
             if name:
                 self.tools[name] = self.tool(name, text)
                 self.commands.addWidget(self.tools[name])
@@ -326,14 +334,17 @@ class Window(QMainWindow):
         title = TITLES.get(place)
         self.pathbar.show_path("" if title else place, title)
         self.sidebar.mark(place)
-        page = {DUPLICATES: self.duplicates, SETTINGS: self.settings_page}.get(place, self.view)
+        page = {DUPLICATES: self.duplicates, SETTINGS: self.settings_page,
+                ORGANIZE: self.organize_page}.get(place, self.view)
         self.pages.setCurrentWidget(page)
         self.command_bar.setVisible(page is self.view)
         self.filter.setEnabled(page is self.view)
         temporary = place == TEMPORARY
         for name, tool in self.tools.items():
-            if name in ("new_folder", "cut", "copy", "paste", "start_rename", "sort") or name.startswith("line"):
+            if name in ("new_folder", "cut", "copy", "paste", "start_rename") or name.startswith("line"):
                 tool.setVisible(not temporary)
+        self.tools["organize"].setVisible(bool(self.main_folder()))
+        self.tools["sort"].setVisible(not temporary and not self.main_folder())
         self.tools["show"].setVisible(temporary)
         self.do["mark"].setText("Change days…" if temporary else "Mark as temporary…")
         if page is self.view:
@@ -344,6 +355,9 @@ class Window(QMainWindow):
         else:
             self.empty.hide()
             self.status.setText("")
+            if place == ORGANIZE:
+                self.organize_page.places.update({name: path for name, _, path in known_folders()})
+                self.organize_page.choose(self.organize_page.name)
         self.update_actions()
 
     def typed(self, text):
@@ -392,6 +406,9 @@ class Window(QMainWindow):
 
     def reload(self):
         """Reads the open folder again, in the background."""
+        if self.place == ORGANIZE:
+            self.organize_page.look()
+            return
         if self.place in (DUPLICATES, SETTINGS) or not self.place:
             return
         if self.view.state() == QAbstractItemView.State.EditingState:
@@ -499,7 +516,7 @@ class Window(QMainWindow):
         self.settings.set("view", name)
         for each in ("details", "icons"):
             self.do[each + "_view"].setChecked(each == name)
-        if self.place not in (DUPLICATES, SETTINGS):
+        if self.place not in (DUPLICATES, SETTINGS, ORGANIZE):
             self.pages.setCurrentWidget(self.view)
             self.view.setFocus()
 
@@ -538,6 +555,7 @@ class Window(QMainWindow):
         self.tools["keep"].setVisible(do["keep"].isEnabled() or self.place == TEMPORARY)
         do["new_folder"].setEnabled(folder)
         do["sort"].setEnabled(folder)
+        do["organize"].setEnabled(bool(self.main_folder()))
         do["select_all"].setEnabled(listing)
         do["paste"].setEnabled(folder and bool(self.clipboard_files()))
         for name in ("details_view", "icons_view"):
@@ -562,7 +580,8 @@ class Window(QMainWindow):
             groups = [["open", "show"], ["cut", "copy"], ["mark", "keep"], ["start_rename", "delete"]]
         else:
             self.details.selectionModel().clearSelection()
-            groups = [["new_folder", "paste"], ["sort"], ["undo", "refresh"]] if self.is_folder() else [["refresh"]]
+            tidy = ["organize", "sort"] if self.main_folder() else ["sort"]
+            groups = [["new_folder", "paste"], tidy, ["undo", "refresh"]] if self.is_folder() else [["refresh"]]
         for i, names in enumerate(groups):
             if i:
                 menu.addSeparator()
@@ -679,6 +698,7 @@ class Window(QMainWindow):
     def working(self, lane, left):
         if lane == "files":
             self.activity.setText(getattr(self, "during", "Working…") if left else "")
+            self.organize_page.set_working(bool(left))
 
     def undo(self):
         label_ = self.operations.undo_label()
@@ -749,6 +769,41 @@ class Window(QMainWindow):
                 lambda n: f"Sorted {name}: {count(n, 'file')} moved.", undo=True))
             box.open()
             self.box = box
+
+    # organizing one of the main folders
+
+    def main_folder(self):
+        """The name of the open folder if it can be organized into stacks."""
+        return next((name for name in FOLDERS if self.is_folder() and name in self.organize_page.places and
+                     os.path.normcase(self.organize_page.places[name]) == os.path.normcase(self.place)), None)
+
+    def organize(self):
+        name = self.main_folder()
+        if name:
+            self.organize_page.choose(name)
+            self.go(ORGANIZE)
+
+    def watch_organized(self):
+        """New files in the folder appear in its stacks."""
+        if self.files.directories():
+            self.files.removePaths(self.files.directories())
+        if self.place == ORGANIZE and os.path.isdir(self.organize_page.folder or ""):
+            self.files.addPath(self.organize_page.folder)
+
+    def organize_files(self, folder, moves):
+        self.run(lambda: self.operations.organize(moves, folder), f"Organizing {count(len(moves), 'file')}…",
+                 lambda n: f"Organized {count(n, 'file')}.")
+
+    def put_back(self, folder):
+        def then(result):
+            if result.renamed:
+                names = ", ".join(os.path.basename(p) for p in result.renamed[:3])
+                more = len(result.renamed) - 3
+                self.notice.say(f"{self.notice.text.text()}\nA new name, because the old one is taken: {names}"
+                                + (f" and {count(more, 'more file')}" if more > 0 else ""), bad=bool(result.failed))
+
+        self.run(lambda: self.operations.put_back(folder), "Putting everything back…",
+                 lambda n: f"Put back {count(n, 'file')}.", then=then)
 
     # temporary files
 

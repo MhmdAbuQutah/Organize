@@ -1,3 +1,4 @@
+import json
 import os
 import stat
 import tempfile
@@ -558,6 +559,141 @@ class Undoing(Working):
         self.assertLess(time.monotonic() - started, 15)
         Operations(self.journal)
         self.assertLess(os.path.getsize(self.journal), 1000)
+
+
+class PuttingBack(Working):
+    """Organizing is undone as a whole, whatever happened in between."""
+
+    def organize(self, *names, folder="here"):
+        moves = [Move(self.write(folder, name, text=name), self.path("to", "From here", name)) for name in names]
+        self.ok(self.ops.organize(moves, self.path(folder)))
+
+    def moved(self, name):
+        return self.path("to", "From here", name)
+
+    def put_back(self):
+        return self.ops.put_back(self.path("here"))
+
+    def test_everything_comes_back_after_a_restart_and_other_work(self):
+        self.organize("a.jpg", "b.pdf")
+        self.write("c.txt")
+        self.ok(self.ops.rename(self.path("c.txt"), "d.txt"))
+        self.ops = Operations(self.journal)
+        last = self.ops.organized(self.path("here"))
+        self.assertEqual([os.path.basename(m["dst"]) for m in last.moved.values()], ["a.jpg", "b.pdf"])
+        self.assertAlmostEqual(last.when, time.time(), delta=60)
+        self.ok(self.put_back())
+        self.assertEqual(self.files(), {"here\\a.jpg": "a.jpg", "here\\b.pdf": "b.pdf", "d.txt": "x"})
+        self.assertFalse(os.path.exists(self.path("to", "From here")))
+        self.assertIsNone(self.ops.organized(self.path("here")))
+        self.assertEqual(self.ops.undo_label(), 'Rename "c.txt"')
+
+    def test_each_folder_has_its_own_and_the_latest_comes_first(self):
+        self.organize("a.jpg")
+        self.organize("b.jpg")
+        self.organize("other.jpg", folder="there")
+        self.ok(self.put_back())
+        self.assertEqual(sorted(self.tree("here")), ["b.jpg"])
+        self.ok(self.ops.put_back(self.path("HERE")))
+        self.assertEqual(sorted(self.tree("here")), ["a.jpg", "b.jpg"])
+        self.assertEqual(sorted(self.tree("there")), [])
+        result = self.put_back()
+        self.assertEqual((result.done, result.failed), ([], []))
+
+    def test_is_not_forgotten_after_many_other_operations(self):
+        self.organize("a.jpg")
+        self.write("c0.txt")
+        for i in range(Operations.REMEMBERED + 5):
+            self.ok(self.ops.rename(self.path(f"c{i}.txt"), f"c{i + 1}.txt"))
+        self.ops = Operations(self.journal)
+        self.ok(self.put_back())
+        self.assertEqual(sorted(self.tree("here")), ["a.jpg"])
+
+    def test_edited_file_comes_back_as_it_is_now(self):
+        self.organize("a.docx")
+        with open(self.moved("a.docx"), "w") as f:
+            f.write("edited")
+        self.ok(self.put_back())
+        self.assertEqual(self.tree("here"), {"a.docx": "edited"})
+
+    def test_file_saved_the_way_word_does_it_comes_back(self):
+        self.organize("a.docx")
+        new = self.write("to", "From here", "~new.tmp", text="saved by Word")
+        before = core.file_id(self.moved("a.docx"))
+        engine.windows(engine.kernel32.ReplaceFileW(self.moved("a.docx"), new, None, 0, None, None), new)
+        self.assertNotEqual(core.file_id(self.moved("a.docx")), before)
+        self.ok(self.put_back())
+        self.assertEqual(self.tree("here"), {"a.docx": "saved by Word"})
+
+    def test_undo_does_the_same(self):
+        self.organize("a.docx")
+        self.write("to", "From here", "a.docx", text="edited")
+        self.ok(self.ops.undo())
+        self.assertEqual(self.tree("here"), {"a.docx": "edited"})
+
+    def test_taken_name_gets_a_number(self):
+        self.organize("a.jpg")
+        self.write("here", "a.jpg", text="new one")
+        self.assertEqual(self.ok(self.put_back()), [self.path("here", "a (2).jpg")])
+        self.assertEqual(self.tree("here"), {"a.jpg": "new one", "a (2).jpg": "a.jpg"})
+
+    def test_another_file_under_that_name_and_files_moved_since_stay(self):
+        self.organize("a.jpg", "b.jpg", "c.jpg")
+        os.rename(self.moved("a.jpg"), self.path("to", "a.jpg"))
+        os.rename(self.moved("b.jpg"), self.path("to", "b.jpg"))
+        other = self.write("to", "From here", "b.jpg", text="other")
+        handle = engine.kernel32.CreateFileW(other, engine.GENERIC_WRITE, 7, None, engine.OPEN_EXISTING, 0, None)
+        engine.kernel32.SetFileTime(handle, engine.file_time(10**18), None, None)
+        engine.kernel32.CloseHandle(handle)
+        result = self.put_back()
+        self.assertEqual([m.dst for m in result.done], [self.path("here", "c.jpg")])
+        reasons = dict(result.failed)
+        self.assertIn("moved, renamed or deleted", reasons[self.moved("a.jpg")])
+        self.assertIn("different file", reasons[other])
+        self.assertIsNone(self.ops.organized(self.path("here")))
+
+    def test_file_in_use_or_on_a_missing_drive_can_be_put_back_later(self):
+        self.organize("a.jpg", "b.jpg")
+        with open(self.moved("a.jpg")):
+            self.assertEqual(len(self.put_back().done), 1)
+        with mock.patch("engine.drive_is_there", return_value=False), \
+                mock.patch("engine.os.path.lexists", return_value=False):
+            self.refused(self.put_back(), "not connected")
+        self.ops = Operations(self.journal)
+        self.ok(self.put_back())
+        self.assertEqual(sorted(self.tree("here")), ["a.jpg", "b.jpg"])
+
+    def test_any_passing_problem_leaves_the_way_back_open(self):
+        self.organize("a.jpg")
+        for code, words in ((112, "not enough space"), (21, "not connected"), (5, "denied")):
+            with mock.patch("engine.move_item", side_effect=OSError(0, "no", "a.jpg", code)):
+                self.refused(self.put_back(), words)
+        with mock.patch("engine.make_folders", side_effect=engine.Refused("The drive is not connected.")):
+            self.refused(self.put_back(), "not connected")
+        self.ops = Operations(self.journal)
+        self.ok(self.put_back())
+        self.assertEqual(sorted(self.tree("here")), ["a.jpg"])
+
+    def test_between_drives(self):
+        self.other_drive()
+        moves = [Move(self.write("here", "a.mp4", zone=3), self.path("usb", "From here", "a.mp4"))]
+        self.ok(self.ops.organize(moves, self.path("here")))
+        self.assertEqual(sorted(self.tree("here")), [])
+        self.ok(self.put_back())
+        self.assertEqual(sorted(self.tree("here")), ["a.mp4"])
+        self.assertTrue(core.from_internet(self.path("here", "a.mp4")))
+
+    def test_what_was_recorded_by_the_version_before_still_works(self):
+        a = self.write("a.txt")
+        self.ok(self.ops.move_into([a], self.path("to")))
+        with open(self.journal, encoding="utf-8") as f:
+            lines = [json.loads(line) for line in f]
+        for line in lines:
+            for name in ("organized", "when", "born"):
+                line.pop(name, None)
+        self.write("data", "undo.jsonl", text="".join(json.dumps(line) + "\n" for line in lines))
+        self.ops = Operations(self.journal)
+        self.assertEqual(self.ok(self.ops.undo()), [a])
 
 
 class Recycling(Working):

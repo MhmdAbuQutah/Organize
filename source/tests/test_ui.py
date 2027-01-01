@@ -18,13 +18,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, Qt, QUrl, Signal
 from PySide6.QtGui import QDropEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton
 
 import core
 import engine
 from ui import model, theme, views
 from ui.jobs import Jobs
-from ui.navigation import DUPLICATES, SETTINGS, TEMPORARY
+from ui.navigation import DUPLICATES, ORGANIZE, SETTINGS, TEMPORARY
 from ui.pages import SortDialog
 from ui.settings import Settings
 from ui.window import COPY_EFFECT, DROP_EFFECT, MOVE_EFFECT, SHOW_MESSAGE, Window
@@ -125,7 +125,9 @@ class Base(unittest.TestCase):
         return w
 
     def shut(self):
-        w = self.window
+        w, self.window = self.window, None
+        if not w:
+            return
         self.wait(lambda: all(w.jobs.idle(lane) for lane in w.jobs.lanes))
         w.closing = True
         w.watcher.close()
@@ -800,3 +802,233 @@ class Program(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Organizing(Base):
+    """The four steps, with main folders that are inside a temporary folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.place = {}
+        for name in ("Desktop", "Downloads", "Documents", "Pictures", "Videos"):
+            self.place[name] = os.path.join(self.home, name)
+            os.mkdir(self.place[name])
+        known = lambda: [("Home", "home", self.home)] + [(n, n.lower(), p) for n, p in self.place.items()]
+        for where in ("ui.window.known_folders", "ui.navigation.known_folders"):
+            patcher = mock.patch(where, known)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def add(self, *names, where="Downloads"):
+        for name in names:
+            with open(os.path.join(self.place[where], name), "w", encoding="utf-8") as f:
+                f.write(name)
+        self.now = os.stat(self.place[where]).st_mtime + 3600  # long finished
+
+    def inside(self, name):
+        top = self.place[name]
+        return sorted(os.path.relpath(os.path.join(folder, n), top) for folder, _, names in os.walk(top) for n in names)
+
+    def page(self):
+        self.open(ORGANIZE)
+        return self.window.organize_page
+
+    def click(self, widget):
+        QTest.mouseClick(widget, LEFT)
+        self.settle()
+
+    def texts(self, widget):
+        return [x.text() for x in widget.findChildren(QLabel) + widget.findChildren(QPushButton)
+                if x.isVisibleTo(widget)]
+
+    def test_the_four_steps(self):
+        self.add("a.jpg", "b.pdf", "c.zip", "setup.exe")
+        self.add("d.png", where="Desktop")
+        page = self.page()
+        self.assertEqual([c.text() for c in page.chips.values()], ["Downloads", "Desktop", "Documents"])
+        self.assertEqual([c.stack.title for c in page.cards], ["Pictures", "PDFs and Office files", "Archives"])
+        self.assertEqual(page.go.text(), "Organize 3 files")
+        self.assertEqual(self.inside("Downloads"), ["a.jpg", "b.pdf", "c.zip", "setup.exe"], "nothing has moved yet")
+        self.click(page.chips["Desktop"])
+        self.assertEqual([c.stack.title for c in page.cards], ["Pictures"])
+        self.click(page.chips["Downloads"])
+        self.click(page.go)
+        self.assertEqual(self.inside("Downloads"), ["Archives\\c.zip", "setup.exe"])
+        self.assertEqual(self.inside("Pictures"), ["From Downloads\\a.jpg"])
+        self.assertEqual(self.inside("Documents"), ["From Downloads\\b.pdf"])
+        said = " ".join(self.texts(page.last))
+        for words in ("3 files", "Pictures\\From Downloads", "Documents\\From Downloads", "Downloads\\Archives"):
+            self.assertIn(words, said)
+        self.assertEqual(page.cards, [])
+        self.assertFalse(page.go.isVisible())
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), ["a.jpg", "b.pdf", "c.zip", "setup.exe"])
+        self.assertEqual(self.inside("Pictures") + self.inside("Documents"), [])
+        self.assertFalse(page.last.isVisible())
+        self.assertEqual(len(page.cards), 3)
+
+    def test_files_that_arrived_together_stay_here_later_ones_join_and_all_come_back(self):
+        def arrive(*names):
+            self.add(*names)
+            for name in names:
+                mark_from_internet(os.path.join(self.place["Downloads"], name))
+            self.now += 3600
+
+        first, second = ["Math 1.pdf", "Math 2.jpg", "Math 3.zip"], ["Math 4.pdf", "Math 5.jpg", "Math 6.mp4"]
+        arrive(*first)
+        page = self.page()
+        self.click(page.go)
+        self.assertEqual(self.inside("Downloads"), ["Math\\" + n for n in first])
+        arrive(*second)
+        self.window.refresh()
+        self.settle()
+        self.click(page.go)
+        self.assertEqual(self.inside("Downloads"), ["Math\\" + n for n in first + second])
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), second + ["Math\\" + n for n in first])
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), first + second)
+        self.assertFalse(os.path.exists(os.path.join(self.place["Downloads"], "Math")))
+
+    def test_temporary_file_keeps_its_countdown_both_ways(self):
+        self.add("a.jpg")
+        page = self.page()
+        self.store.add([os.path.join(self.place["Downloads"], "a.jpg")], 4)
+        before = self.store.temporary()[0][1]
+        self.click(page.go)
+        self.assertEqual(self.store.temporary(), [(os.path.join(self.place["Pictures"], "From Downloads", "a.jpg"), before)])
+        self.click(page.back)
+        self.assertEqual(self.store.temporary(), [(os.path.join(self.place["Downloads"], "a.jpg"), before)])
+
+    def test_can_be_put_back_after_a_restart(self):
+        self.add("a.jpg")
+        self.click(self.page().go)
+        self.shut()
+        page = self.page()
+        self.assertTrue(page.last.isVisible())
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), ["a.jpg"])
+
+    def test_organize_replaces_sort_in_the_three_folders_and_sort_stays_in_the_menu(self):
+        self.add("a.jpg", where="Desktop")
+        w = self.open()
+        self.assertTrue(w.tools["sort"].isVisible())
+        self.assertFalse(w.tools["organize"].isVisible())
+        w.go(self.place["Desktop"])
+        self.settle()
+        self.assertFalse(w.tools["sort"].isVisible())
+        self.pick("a.jpg")
+        menu = w.context_menu(QPoint(300, 300))
+        self.assertIn(w.do["sort"], menu.actions())
+        self.assertIn(w.do["organize"], menu.actions())
+        menu.close()
+        self.click(w.tools["organize"])
+        self.assertEqual((w.place, w.organize_page.name), (ORGANIZE, "Desktop"))
+        self.assertEqual(len(w.organize_page.cards), 1)
+        w.back()
+        self.assertEqual(w.place, self.place["Desktop"])
+
+    def test_file_opened_after_the_preview_stays_and_is_named(self):
+        self.add("a.jpg", "b.jpg")
+        page = self.page()
+        with open(os.path.join(self.place["Downloads"], "a.jpg")):
+            self.click(page.go)
+            self.assertIn("a.jpg: It is open in another program.", self.window.notice.text.text())
+        self.assertEqual(self.inside("Pictures"), ["From Downloads\\b.jpg"])
+        self.assertTrue(page.again.isActive(), "looks again by itself once it may be closed")
+        self.window.refresh()
+        self.settle()
+        self.click(page.go)
+        self.assertEqual(self.inside("Downloads"), [])
+
+    def test_what_stays_is_listed_with_the_reason(self):
+        self.add("a.jpg", "setup.exe")
+        page = self.page()
+        self.assertEqual(page.stays.text(), "1 file stays here")
+        self.assertFalse(page.reasons.isVisible())
+        self.click(page.stays)
+        self.assertIn("setup.exe", page.reasons.text())
+        self.assertIn("does not move this kind of file", page.reasons.text())
+
+    def test_all_names_of_a_stack_can_be_shown(self):
+        self.add(*[f"photo {'abcdef'[i]}.jpg" for i in range(6)])
+        card = self.page().cards[0]
+        self.assertNotIn("photo f.jpg", card.names.text())
+        self.click(card.more)
+        self.assertIn("photo f.jpg", card.names.text())
+        self.click(card.more)
+        self.assertNotIn("photo f.jpg", card.names.text())
+
+    def test_new_file_appears_by_itself(self):
+        self.add("a.jpg")
+        page = self.page()
+        self.add("b.pdf")
+        self.wait(lambda: len(page.cards) == 2)
+        self.settle()
+
+    def test_finished_download_appears_by_itself(self):
+        self.add("a.jpg")
+        self.now -= 3600
+        with mock.patch("ui.organize.LOOK_AGAIN_MS", 50):
+            page = self.page()
+            self.assertEqual(page.cards, [])
+            self.now += 3600
+            self.wait(lambda: page.cards)
+            self.settle()
+
+    def test_nothing_to_organize_and_a_folder_of_a_program(self):
+        page = self.page()
+        self.assertIn("Nothing to organize", page.empty.text())
+        self.assertFalse(page.go.isVisible())
+        self.place["Desktop"] = os.path.join(self.home, "steamapps")
+        os.mkdir(self.place["Desktop"])
+        page.places.update(self.place)
+        self.click(page.chips["Desktop"])
+        self.assertIn("belongs to a program", page.empty.text())
+
+    def test_folder_that_windows_moved_is_found_at_its_new_place(self):
+        page = self.page()
+        self.window.go(self.home)
+        self.place["Downloads"] = os.path.join(self.home, "New place")
+        os.mkdir(self.place["Downloads"])
+        self.add("a.jpg")
+        self.window.go(ORGANIZE)
+        self.settle()
+        self.assertEqual(len(page.cards), 1)
+
+    def test_without_a_downloads_folder_the_next_one_is_shown(self):
+        del self.place["Downloads"]
+        self.add("a.jpg", where="Desktop")
+        page = self.page()
+        self.assertEqual((page.name, len(page.cards)), ("Desktop", 1))
+
+    def test_folder_that_is_gone(self):
+        page = self.page()
+        os.rmdir(self.place["Desktop"])
+        self.click(page.chips["Desktop"])
+        self.assertIn("cannot be read", page.empty.text())
+
+    def test_second_press_while_moving_does_nothing(self):
+        self.add("a.jpg")
+        page = self.page()
+        QTest.mouseClick(page.go, LEFT)
+        self.assertFalse(page.go.isEnabled())
+        QTest.mouseClick(page.go, LEFT)
+        self.settle()
+        self.assertEqual(len(self.operations.steps), 1)
+
+    def test_warns_before_files_are_uploaded(self):
+        self.add("a.jpg")
+        with mock.patch.dict(os.environ, {"OneDrive": self.place["Pictures"]}):
+            page = self.page()
+        self.assertTrue(page.uploads.isVisible())
+        self.assertIn("OneDrive", page.uploads.text())
+
+    def test_file_that_came_back_under_another_name_is_mentioned(self):
+        self.add("a.jpg")
+        page = self.page()
+        self.click(page.go)
+        self.add("a.jpg")
+        self.click(page.back)
+        self.assertEqual(self.inside("Downloads"), ["a (2).jpg", "a.jpg"])
+        self.assertIn("a (2).jpg", self.window.notice.text.text())

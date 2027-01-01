@@ -66,13 +66,19 @@ def scan(folders, cancelled=None):
     return found
 
 
-def from_internet(path):
-    """Whether Windows has marked the file as coming from the internet."""
+def internet_mark(path):
+    """(whether Windows has marked the file as coming from the internet, the website if the mark names it)"""
     try:
         with open(extended(path) + ":Zone.Identifier", encoding="utf-8", errors="replace") as f:
-            return re.search(r"^ZoneId=[34]\b", f.read(4096), re.MULTILINE) is not None
+            text = f.read(4096)
     except OSError:
-        return False
+        return False, None
+    site = re.search(r"^ReferrerUrl=https?://([^/\s:]+)", text, re.MULTILINE | re.IGNORECASE)
+    return re.search(r"^ZoneId=[34]\b", text, re.MULTILINE) is not None, site and site[1].lower()
+
+
+def from_internet(path):
+    return internet_mark(path)[0]
 
 
 def file_id(path):
