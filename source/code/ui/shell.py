@@ -125,7 +125,7 @@ class Startup:
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as key:
-                return winreg.QueryValueEx(key, self.NAME)[0] == self.command()
+                return winreg.QueryValueEx(key, self.NAME)[0].casefold() == self.command().casefold()
         except OSError:
             return False
 

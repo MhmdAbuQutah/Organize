@@ -1,6 +1,7 @@
 """Tests of app.py. The launches use a small stand-in for ui/, throwaway data and no real windows
 of other programs."""
 import ctypes
+import glob
 import io
 import os
 import subprocess
@@ -25,7 +26,7 @@ import app
 app.message = lambda text: note("message " + text)
 app.RUNNING = os.environ.get("ORGANIZE_RUNNING", app.RUNNING)
 def note(text):
-    with open({notes!r}, "a", encoding="utf-8") as f:
+    with open({notes!r} + f".{{os.getpid()}}", "a", encoding="utf-8") as f:
         f.write(text + "\\n")
 def run(argv, folders, data_path):
     {body}
@@ -47,7 +48,7 @@ WINDOW = """
             return False, 0
     qt = QApplication(argv)
     w = Main()
-    w.setWindowTitle("organize")
+    w.setWindowTitle(app.WINDOW_TITLE)
     w.winId()
     note("ready")
     QTimer.singleShot(15000, qt.quit)
@@ -64,6 +65,8 @@ class Case(unittest.TestCase):
         self.log = os.path.join(self.tmp.name, "data", "organize.log")
 
     def read(self, path):
+        if path == self.notes:  # one file per process: at the same moment they could overwrite each other
+            return "".join(self.read(p) for p in glob.glob(glob.escape(path) + ".*"))
         try:
             with open(path, encoding="utf-8") as f:
                 return f.read()
@@ -217,7 +220,7 @@ class Launch(Case):
         notes, log = self.read(self.notes), self.read(self.log)
         self.assertIn("no console", notes)
         self.assertIn("exit 1", notes)
-        self.assertIn("message organize had to close", notes)
+        self.assertIn("message Organize had to close", notes)
         for text in ("ZeroDivisionError", "from a slot", "could not open"):
             self.assertIn(text, log)
 

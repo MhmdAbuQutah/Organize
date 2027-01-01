@@ -71,7 +71,7 @@ class Window(QMainWindow):
         self.clipboard = clipboard or QApplication.clipboard()
         self.place, self.history, self.future, self.wanted = None, [], [], []
         self.token, self.closing = 0, False
-        self.setWindowTitle("organize")
+        self.setWindowTitle("Organize")
         self.setMinimumSize(860, 480)
         self.resize(1120, 720)
         if settings["geometry"]:
@@ -289,9 +289,9 @@ class Window(QMainWindow):
             return
         icon = theme.app_icon()
         self.tray = QSystemTrayIcon(theme.glyph("folder", theme.ACCENT) if icon.isNull() else icon, self)
-        self.tray.setToolTip("organize: watching for new downloads")
+        self.tray.setToolTip("Organize: watching for new downloads")
         self.tray_menu = QMenu()
-        self.tray_menu.addAction("Open organize", self.bring_up)
+        self.tray_menu.addAction("Open Organize", self.bring_up)
         self.tray_menu.addAction("Temporary files", lambda: (self.bring_up(), self.go(TEMPORARY)))
         self.tray_menu.addSeparator()
         self.tray_menu.addAction("Quit", self.quit)
@@ -466,7 +466,7 @@ class Window(QMainWindow):
             self.say_empty("search", "Nothing matches", f"No name here contains “{self.model.filter}”.")
         elif self.place == TEMPORARY:
             self.say_empty("clock", "No temporary files",
-                           "When you download something, organize asks if it is temporary or to keep.\n"
+                           "When you download something, Organize asks if it is temporary or to keep.\n"
                            "Temporary files wait here until their time is up. Then you are asked before "
                            "anything is deleted.\n\nTo add a file yourself, right-click it in any folder and choose "
                            "Mark as temporary.")
@@ -757,7 +757,7 @@ class Window(QMainWindow):
         if not paths:
             return
         changing = self.place == TEMPORARY
-        box = Question("organize", "How long do you still need it?" if len(paths) == 1 else
+        box = Question("Organize", "How long do you still need it?" if len(paths) == 1 else
                        "How long do you still need them?", "When the time is up, you are asked whether to delete or keep. "
                        "Nothing is deleted without your approval.", paths,
                        [("Save" if changing else "Mark as temporary", "temp", "primary"), ("Cancel", "cancel", None)],
@@ -821,7 +821,7 @@ class Window(QMainWindow):
             self.hide()
             if not self.settings["told_about_tray"]:
                 self.settings.set("told_about_tray", True)
-                self.tray.showMessage("organize is still watching", "It asks about new downloads from here. "
+                self.tray.showMessage("Organize is still watching", "It asks about new downloads from here. "
                                       "To stop it, right-click this icon and choose Quit.", self.tray.icon(), 8000)
             return
         event.accept()
@@ -835,7 +835,7 @@ class Window(QMainWindow):
             self.duplicates.stop()
             self.hide()
             if self.tray:
-                self.tray.setToolTip("organize: finishing")
+                self.tray.setToolTip("Organize: finishing")
         if self.jobs.idle("files"):
             self.jobs.stopped = True
             if self.tray:

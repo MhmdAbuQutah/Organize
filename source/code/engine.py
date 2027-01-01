@@ -1,4 +1,4 @@
-"""File operations of organize: sorting, moving, copying, undo and duplicates. No UI here.
+"""File operations of Organize: sorting, moving, copying, undo and duplicates. No UI here.
 
 Everything may be called from a worker thread. Losing a file is the worst thing that can happen
 here, so nothing is ever overwritten, and an original is removed only once its copy is complete.
@@ -507,7 +507,7 @@ class Operations:
             raise Refused(wrong)
         src, dst = os.path.abspath(src), os.path.abspath(dst)
         if inside(self.journal, real(src)):
-            raise Refused("organize itself keeps its data in it.")
+            raise Refused("Organize itself keeps its data in it.")
         if real(src) == real(dst):
             raise Refused("It is already there under that name.")
         if is_protected(dst):
@@ -620,7 +620,7 @@ class Operations:
                 full = os.path.abspath(path)
                 wrong = problem(path) or core.recycle_problem(full)
                 if not wrong and inside(self.journal, real(full)):
-                    wrong = "organize itself keeps its data in it."
+                    wrong = "Organize itself keeps its data in it."
                 if not wrong and os.path.isdir(full) and is_link(full):
                     wrong = "It is a link to another folder, so it is left alone."
                 if not wrong and not core.recycle(full):

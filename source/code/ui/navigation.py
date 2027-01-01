@@ -103,7 +103,7 @@ class Sidebar(QListWidget):
 
     def reload(self):
         """Lists the places again if a drive or folder came or went."""
-        content = [("organize", None, None), ("Temporary files", "clock", TEMPORARY),
+        content = [("Organize", None, None), ("Temporary files", "clock", TEMPORARY),
                    ("Duplicates", "duplicates", DUPLICATES), ("Folders", None, None), *known_folders(),
                    ("Drives", None, None)]
         content += [(label, "drive", path) for path, label in shell.drives()]

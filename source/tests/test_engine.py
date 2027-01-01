@@ -278,7 +278,7 @@ class Refusing(Working):
 
     def test_folder_holding_the_undo_record(self):
         os.makedirs(self.path("data"))
-        self.refused(self.ops.move_into([self.path("data")], self.path("to")), "organize itself")
+        self.refused(self.ops.move_into([self.path("data")], self.path("to")), "Organize itself")
 
 
 class BetweenDrives(Working):

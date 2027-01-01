@@ -247,7 +247,7 @@ class Files:
         if can_drop(event.mimeData(), folder):
             action = drop_action(event, folder)
             self.dropped.emit(paths_in(event.mimeData()), folder, action == Qt.DropAction.MoveAction)
-            # organize does the moving itself, so the other program must not remove anything.
+            # Organize does the moving itself, so the other program must not remove anything.
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
 

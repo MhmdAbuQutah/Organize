@@ -1,4 +1,4 @@
-"""Starts organize as a normal Windows app: one window per data file, and errors go to a log
+"""Starts Organize as a normal Windows app: one window per data file, and errors go to a log
 next to the data file, because a windowed program has no console to print them to."""
 import argparse
 import ctypes
@@ -18,7 +18,7 @@ import core
 
 APP_ID = "organize.app"
 RUNNING = "organize.app.running"  # the installer looks for this name, see organize.iss
-WINDOW_TITLE = "organize"
+WINDOW_TITLE = "Organize"
 WAIT_FOR_WINDOW = 20  # seconds; the first launch may still be starting
 ALREADY_EXISTS = 183
 
@@ -35,7 +35,7 @@ WindowVisitor = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM
 
 def message(text):
     MB_ICONINFORMATION, MB_SETFOREGROUND = 0x40, 0x10000
-    user32.MessageBoxW(None, text, "organize", MB_ICONINFORMATION | MB_SETFOREGROUND)
+    user32.MessageBoxW(None, text, "Organize", MB_ICONINFORMATION | MB_SETFOREGROUND)
 
 
 class ErrorLog:
@@ -106,7 +106,7 @@ class Instance:
 
 
 def main_windows(process):
-    """Windows of this process titled "organize", also hidden ones. File Explorer may show that title too."""
+    """Windows of this process titled "Organize", also hidden ones. File Explorer may show that title too."""
     found = []
 
     def visit(window, _):
@@ -143,7 +143,7 @@ def my_folders():
 
 def read_arguments(argv):
     """(options, the rest for Qt and the window). Raises SystemExit, with its text in args[1]."""
-    parser = argparse.ArgumentParser(prog="organize", description="File explorer that keeps downloads organized.")
+    parser = argparse.ArgumentParser(prog="Organize", description="File explorer that keeps downloads organized.")
     parser.add_argument("--folder", help="watch only this folder")
     parser.add_argument("--data", help="file for the answers", default=os.path.join(
         os.path.expanduser("~"), ".organize", "state.json"))
@@ -177,7 +177,7 @@ def main(argv):
         if options.background or show_running(instance.running_process()):
             return 0
         if time.monotonic() > give_up:
-            message("organize is already running, but its window does not respond.")
+            message("Organize is already running, but its window does not respond.")
             return 1
         time.sleep(0.1)
 
@@ -190,7 +190,7 @@ def main(argv):
         return ui.run(rest, folders, data)
     except Exception as error:
         log.write(error)
-        message(f"organize had to close because of an unexpected error.\n\n{error}\n\nDetails: {log.path}")
+        message(f"Organize had to close because of an unexpected error.\n\n{error}\n\nDetails: {log.path}")
         return 1
     finally:
         log.close()

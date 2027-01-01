@@ -1,4 +1,4 @@
-# Builds the Windows app: App\organize.exe in the project folder. Run: powershell -ExecutionPolicy Bypass -File build.ps1
+# Builds the Windows app: App\Organize.exe in the project folder. Run: powershell -ExecutionPolicy Bypass -File build.ps1
 # Everything it installs goes into source\.venv. The other options are for trial builds.
 param(
     [string]$Icon = "$PSScriptRoot\..\code\organize.ico",
@@ -27,6 +27,6 @@ $options = @("--icon", (Resolve-Path $Icon).Path)
 if ($OneFile) { $options += "--onefile" }
 Invoke-Python -m PyInstaller --noconfirm --log-level WARN --distpath $Dist --workpath $Work "$PSScriptRoot\organize.spec" "--" @options
 
-$exe = if ($OneFile) { "$Dist\organize.exe" } else { "$Dist\App\organize.exe" }
+$exe = if ($OneFile) { "$Dist\Organize.exe" } else { "$Dist\App\Organize.exe" }
 if (-not (Test-Path $exe)) { throw "The build made no $exe" }
 "Built $exe"

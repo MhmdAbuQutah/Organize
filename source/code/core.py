@@ -1,4 +1,4 @@
-"""Logic of organize: which files are tracked and what to ask about them. No UI here."""
+"""Logic of Organize: which files are tracked and what to ask about them. No UI here."""
 import ctypes
 import functools
 import json
@@ -209,7 +209,7 @@ class Store:
                 self.dropped[old] = r
 
     def relocate(self, moves):
-        """Keep the answers of files that organize moved, also between drives. moves: items with src
+        """Keep the answers of files that Organize moved, also between drives. moves: items with src
         and dst, files or folders. Call it soon after moving."""
         with self.lock:
             places = {os.path.normcase(p): p for p in (*self.dropped, *self.files)}

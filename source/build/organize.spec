@@ -36,13 +36,13 @@ a.datas = [item for item in a.datas if used(item)]
 version = VSVersionInfo(
     ffi=FixedFileInfo(filevers=VERSION, prodvers=VERSION),
     kids=[StringFileInfo([StringTable("040904B0", [
-        StringStruct("FileDescription", "organize"), StringStruct("ProductName", "organize"),
-        StringStruct("OriginalFilename", "organize.exe"),
+        StringStruct("FileDescription", "Organize"), StringStruct("ProductName", "Organize"),
+        StringStruct("OriginalFilename", "Organize.exe"),
         StringStruct("FileVersion", ".".join(map(str, VERSION))),
         StringStruct("ProductVersion", ".".join(map(str, VERSION)))])]),
         VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 
-common = dict(name="organize", icon=options.icon, version=version, console=False, upx=False)
+common = dict(name="Organize", icon=options.icon, version=version, console=False, upx=False)
 if options.onefile:
     EXE(PYZ(a.pure), a.scripts, a.binaries, a.datas, **common)
 else:

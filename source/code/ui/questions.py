@@ -284,7 +284,7 @@ class Watcher(QObject):
     def ask_new(self, paths):
         one = len(paths) == 1
         question = Question(
-            "organize: new downloads", f"{count(len(paths), 'new file')} from the internet",
+            "Organize: new downloads", f"{count(len(paths), 'new file')} from the internet",
             ("Is it temporary, or do you want to keep it?" if one else
              "Are they temporary, or do you want to keep them?") + " Nothing is moved or deleted now.",
             paths, [("Temporary", "temp", "primary"), ("Keep", "keep", None)], ask_days=True,
@@ -304,7 +304,7 @@ class Watcher(QObject):
 
     def ask_expired(self, paths):
         question = Question(
-            "organize: time is up", f"Time is up for {count(len(paths), 'temporary file')}",
+            "Organize: time is up", f"Time is up for {count(len(paths), 'temporary file')}",
             "Delete or keep? Deleted files go to the Recycle Bin, so you can still get them back.",
             paths, [("Keep", "keep", None), ("Delete", "delete", "danger")],
             hint="Close this window to be asked again tomorrow.", rest="The others stay until tomorrow.")

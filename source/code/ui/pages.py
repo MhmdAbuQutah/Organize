@@ -17,7 +17,7 @@ class Confirm(QDialog):
 
     def __init__(self, heading, detail, yes, parent=None, files=()):
         super().__init__(parent)
-        self.setWindowTitle("organize")
+        self.setWindowTitle("Organize")
         self.setFixedWidth(460)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -62,7 +62,7 @@ class SortDialog(QDialog):
         super().__init__(parent)
         self.folder, self.jobs, self.by, self.moves = folder, jobs, None, {}
         name = os.path.basename(folder) or folder
-        self.setWindowTitle(f"organize: sort {name}")
+        self.setWindowTitle(f"Organize: sort {name}")
         self.resize(720, 600)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -159,7 +159,7 @@ class SortDialog(QDialog):
         self.stack.setCurrentIndex(0 if moves else 1)
         if protected:
             self.empty.setText("This folder belongs to a program, a game or Windows.\n"
-                               "Moving its files could break something, so organize leaves it alone.")
+                               "Moving its files could break something, so Organize leaves it alone.")
         elif not moves:
             self.empty.setText("There are no loose files here to sort.\nFolders and their contents stay as they are.")
         self.detail.setText("Each file goes into the folder shown above it. Untick anything that should stay. "
@@ -425,7 +425,7 @@ class SettingsPage(QWidget):
         outer.addSpacing(8)
         self.startup = Setting("Start with Windows", "Opens quietly in the notification area when you sign in, "
                                "so new downloads are noticed.", startup.enabled(), startup.set)
-        self.keep = Setting("Keep watching when the window is closed", "organize stays in the notification area. "
+        self.keep = Setting("Keep watching when the window is closed", "Organize stays in the notification area. "
                             "If this is off, closing the window quits the program.",
                             settings["keep_watching"], lambda on: settings.set("keep_watching", on))
         self.hidden = Setting("Show hidden files", "Files and folders that Windows normally hides.",
@@ -434,7 +434,7 @@ class SettingsPage(QWidget):
             row.setMaximumWidth(720)
             outer.addWidget(row)
         outer.addSpacing(14)
-        outer.addWidget(label("What organize watches", "heading"))
+        outer.addWidget(label("What Organize watches", "heading"))
         outer.addWidget(label("\n".join(folders), "muted", wrap=True))
         outer.addWidget(label("It asks only about new files that came from the internet. Program, game and hidden "
                               "folders are skipped. Nothing is ever deleted without your approval, and deleted files "

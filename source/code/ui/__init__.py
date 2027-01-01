@@ -1,4 +1,4 @@
-"""The windows of organize, made with PySide6."""
+"""The windows of Organize, made with PySide6."""
 import os
 import sys
 
@@ -15,7 +15,7 @@ def run(argv, folders, data_path):
     from .window import Window
 
     app = QApplication.instance() or QApplication([sys.argv[0]])
-    app.setApplicationName("organize")
+    app.setApplicationName("Organize")
     app.setQuitOnLastWindowClosed(False)
     theme.apply(app)
     beside = os.path.dirname(os.path.abspath(data_path))

@@ -782,7 +782,7 @@ class Program(Base):
         message = wintypes.MSG(message=SHOW_MESSAGE)
         self.assertEqual(w.nativeEvent(b"windows_generic_MSG", ctypes.addressof(message)), (True, 0))
         self.assertTrue(w.isVisible())
-        self.assertEqual(w.windowTitle(), "organize")
+        self.assertEqual(w.windowTitle(), "Organize")
 
     def test_icon_file(self):
         self.assertEqual(sorted(s.width() for s in theme.app_icon().availableSizes()), [16, 24, 32, 48, 64, 128, 256])
