@@ -735,8 +735,8 @@ class Window(QMainWindow):
         elif tries:
             QTimer.singleShot(50, self, lambda: self._rename_new(tries - 1))
 
-    def confirm(self, heading, detail, yes, files, then):
-        box = Confirm(heading, detail, yes, self, files)
+    def confirm(self, heading, detail, yes, files, then, places=False):
+        box = Confirm(heading, detail, yes, self, files, places)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.accepted.connect(then)
         box.open()
@@ -753,11 +753,18 @@ class Window(QMainWindow):
                                           lambda n: f"{count(n)} moved to the Recycle Bin."))
 
     def delete_duplicates(self, groups, paths):
-        self.confirm(f"Delete {count(len(paths), 'duplicate')}?", "They go to the Recycle Bin. At least one copy of "
-                     "each file stays where it is.", "Delete", paths,
+        last = self.duplicates.last_in_folder(paths)
+        detail = "They go to the Recycle Bin. At least one copy of each file stays where it is."
+        if last:
+            detail += (f"\n\n{len(last)} of them "
+                       f"{'is the last copy in its folder' if len(last) == 1 else 'are the last copies in their folders'}.")
+        # Those come first, because only the first few are shown.
+        self.confirm(f"Delete {count(len(paths), 'duplicate')}?", detail, "Delete",
+                     sorted(paths, key=lambda p: p not in last),
                      lambda: self.run(lambda: self.operations.recycle_duplicates(groups, paths), "Deleting duplicates…",
                                       lambda n: f"{count(n, 'duplicate')} moved to the Recycle Bin.",
-                                      then=lambda result: self.duplicates.remove([m.src for m in result.done])))
+                                      then=lambda result: self.duplicates.remove([m.src for m in result.done])),
+                     places=True)
 
     def sort(self):
         if self.is_folder():

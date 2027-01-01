@@ -717,6 +717,48 @@ class Duplicates(Base):
         self.assertTrue(os.path.exists(c))
         self.assertEqual(page.groups, [])
 
+    def test_says_whether_the_copies_are_in_the_same_folder(self):
+        for folder in ("Folder 1", "Folder 2"):
+            os.mkdir(os.path.join(self.dir, folder))
+        first, second = (self.file(os.path.join(f, "photo.jpg"), content="photo" * 90) for f in ("Folder 1", "Folder 2"))
+        self.file("a.txt", content="same" * 50)
+        self.file("b.txt", content="same" * 50)
+        w = self.open(DUPLICATES)
+        page = w.duplicates
+        page.folders = [self.dir]
+        page._chips()
+        QTest.mouseClick(page.start, LEFT)
+        self.settle()
+        heads = [page.list.topLevelItem(i).text(0) for i in range(page.list.topLevelItemCount())]
+        self.assertEqual([h.split(", ")[-1] for h in heads], ["in 2 different folders", "in the same folder"])
+        for path in (first, second):
+            self.assertTrue(page.items[path].text(1).endswith(os.path.basename(os.path.dirname(path))))
+            self.assertEqual(page.items[path].toolTip(1), os.path.dirname(path))
+
+    def test_question_says_where_each_copy_is_and_which_folders_lose_theirs(self):
+        os.mkdir(os.path.join(self.dir, "Folder 2"))
+        self.file("a.txt", content="same" * 50)
+        b = self.file("b.txt", content="same" * 50)
+        c = self.file(os.path.join("Folder 2", "c.txt"), content="same" * 50)
+        w = self.open(DUPLICATES)
+        page = w.duplicates
+        page.folders = [self.dir]
+        page._chips()
+        QTest.mouseClick(page.start, LEFT)
+        self.settle()
+        words = lambda: [x.text().strip("\u200e") for x in w.box.findChildren(QLabel) if x.text()]
+        page._tick({b})
+        QTest.mouseClick(page.recycle, LEFT)
+        self.assertFalse(any("last cop" in x for x in words()), "another copy stays beside it")
+        w.box.reject()
+        page._tick({b, c})
+        QTest.mouseClick(page.recycle, LEFT)
+        text = words()
+        self.assertLess(text.index("c.txt"), text.index("b.txt"), "the one that leaves its folder without a copy is first")
+        self.assertTrue(text[text.index("c.txt") + 1].endswith("Folder 2"))
+        self.assertTrue(any("1 of them is the last copy in its folder" in x for x in text), text)
+        w.box.reject()
+
     def test_stop(self):
         w = self.open(DUPLICATES)
         page = w.duplicates

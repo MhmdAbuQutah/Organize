@@ -55,8 +55,9 @@ right-click an empty spot to find it.
 
 ### Clear out duplicates
 
-**Duplicates** finds files with exactly the same content, even under different names. You choose
-which copies go, and one always stays.
+**Duplicates** finds files with exactly the same content, even under different names. It shows
+the folder of every copy and says whether they are in the same one. You choose which copies go, and
+one always stays.
 
 ### Use it as your file explorer
 

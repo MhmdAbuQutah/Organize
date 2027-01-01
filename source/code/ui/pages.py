@@ -2,7 +2,7 @@
 import os
 
 from PySide6.QtCore import QDateTime, QLocale, QSize, Qt, Signal
-from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QProgressBar,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QProgressBar,
                                QStackedWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 import engine
@@ -12,10 +12,14 @@ from .model import count, file_size, short_folder
 from .questions import Tick, button, label
 
 
-class Confirm(QDialog):
-    """A yes or no question. Enter and Escape both mean no."""
+def folder_of(path):
+    return os.path.normcase(os.path.dirname(path))
 
-    def __init__(self, heading, detail, yes, parent=None, files=()):
+
+class Confirm(QDialog):
+    """A yes or no question. Enter and Escape both mean no. With places, each file's folder is shown too."""
+
+    def __init__(self, heading, detail, yes, parent=None, files=(), places=False):
         super().__init__(parent)
         self.setWindowTitle("Organize")
         self.setFixedWidth(460)
@@ -36,6 +40,13 @@ class Confirm(QDialog):
             row.addWidget(picture)
             row.addWidget(name, 1)
             top.addLayout(row)
+            if places:
+                place = label("", "muted")
+                place.setText("\u200e" + place.fontMetrics().elidedText(short_folder(os.path.dirname(path)),
+                                                                       Qt.TextElideMode.ElideMiddle, 370))
+                place.setToolTip(os.path.dirname(path))
+                place.setContentsMargins(26, 0, 0, 4)
+                top.addWidget(place)
         if len(files) > 5:
             top.addWidget(label(f"and {count(len(files) - 5, 'more item')}", "muted"))
         top.addWidget(label(detail, "muted", wrap=True))
@@ -215,7 +226,7 @@ class DuplicatesPage(QWidget):
 
         self.list = TickList(3)
         self.list.setIndentation(22)
-        self.list.setColumnWidth(1, 240)
+        self.list.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.list.setColumnWidth(2, 140)
         self.list.itemChanged.connect(self._changed)
         self.list.itemDoubleClicked.connect(lambda item: item.data(0, FILE) and self.show_file.emit(item.data(0, FILE)))
@@ -327,14 +338,20 @@ class DuplicatesPage(QWidget):
         self.details, self.items = details, {}
         self.list.blockSignals(True)
         self.list.clear()
+        picture = theme.glyph("folder", theme.MUTED)
         for group in self.groups:
-            head = QTreeWidgetItem(self.list, [f"{len(group)} identical files, {file_size(size(group))} each"])
+            places = len({folder_of(p) for p in group})
+            where = "in the same folder" if places == 1 else f"in {places} different folders"
+            head = QTreeWidgetItem(self.list, [f"{len(group)} identical files, {file_size(size(group))} each, {where}"])
             head.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            head.setFirstColumnSpanned(True)
             for path in sorted(group, key=lambda p: details.get(p, (0, 0))[1]):
                 date = QLocale.system().toString(QDateTime.fromSecsSinceEpoch(int(details.get(path, (0, 0))[1])),
                                                  QLocale.FormatType.ShortFormat)
                 self.items[path] = self.list.add_file(path, short_folder(os.path.dirname(path)), date, parent=head,
                                                       ticked=False)
+                self.items[path].setIcon(1, picture)
+                self.items[path].setToolTip(1, os.path.dirname(path))
             head.setExpanded(True)
         self.list.blockSignals(False)
         self.stack.setCurrentIndex(1 if self.groups else 0)
@@ -352,6 +369,14 @@ class DuplicatesPage(QWidget):
         if not self.groups:
             self.progress.setText("")
             self.empty.setText("All done. No duplicates are left here.")
+
+    def last_in_folder(self, paths):
+        """Those of these files whose folder keeps no copy once they are gone."""
+        gone, last = set(paths), []
+        for group in self.groups:
+            kept = {folder_of(p) for p in group if p not in gone}
+            last += [p for p in group if p in gone and folder_of(p) not in kept]
+        return last
 
     def ticked(self):
         return [p for p, item in self.items.items() if item.checkState(0) == Qt.CheckState.Checked]

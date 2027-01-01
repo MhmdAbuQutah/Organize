@@ -21,6 +21,9 @@ class TickDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect, font = option.rect.adjusted(8, 0, -8, 0), QFont(option.font)
+        # A column with an icon, such as the folder of a duplicate, is as easy to see as the name.
+        place = index.data(Qt.ItemDataRole.DecorationRole) if index.column() else None
+        main = index.column() == 0 or bool(place)
         if index.column() == 0:
             state = index.data(CHECK)
             if state is not None:
@@ -32,11 +35,14 @@ class TickDelegate(QStyledItemDelegate):
                 rect.setLeft(rect.left() + 24)
             if not index.data(FILE):
                 font.setWeight(QFont.Weight.DemiBold)
+        elif place:
+            place.paint(painter, QRect(rect.left(), rect.center().y() - 7, 16, 16))
+            rect.setLeft(rect.left() + 24)
         painter.setFont(font)
-        painter.setPen(QColor(theme.TEXT if index.column() == 0 else theme.MUTED))
+        painter.setPen(QColor(theme.TEXT if main else theme.MUTED))
         where = Qt.TextElideMode.ElideMiddle
         text = painter.fontMetrics().elidedText(index.data() or "", where, rect.width())
-        side = Qt.AlignmentFlag.AlignLeft if index.column() == 0 else Qt.AlignmentFlag.AlignRight
+        side = Qt.AlignmentFlag.AlignLeft if main else Qt.AlignmentFlag.AlignRight
         painter.drawText(rect, side | Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignAbsolute
                          | Qt.TextFlag.TextSingleLine, text)
         painter.restore()
